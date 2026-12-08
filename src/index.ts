@@ -12,3 +12,4 @@ export const PROTOCOL_VERSION = 1;
 export * from './document/index.js';
 export * from './ops/index.js';
 export * from './eid/index.js';
+export * from './apply/index.js';

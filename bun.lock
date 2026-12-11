@@ -4,9 +4,6 @@
   "workspaces": {
     "": {
       "name": "@sudobility/gltf_types",
-      "dependencies": {
-        "zod": "~4.6.5",
-      },
       "devDependencies": {
         "@eslint/js": "~9.39.5",
         "@typescript-eslint/eslint-plugin": "~8.72.0",
@@ -19,6 +16,10 @@
         "typescript": "~5.9.3",
         "vite": "~7.3.7",
         "vitest": "~4.1.12",
+        "zod": "~4.6.5",
+      },
+      "peerDependencies": {
+        "zod": "~4.6.5",
       },
     },
   },

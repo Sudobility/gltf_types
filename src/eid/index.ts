@@ -76,3 +76,23 @@ export function resolveEid(doc: GltfDoc, eid: Eid): GltfElement | undefined {
   }
   return undefined;
 }
+
+// Plain glTF files may have no editor IDs. Normalize a baseline before either
+// peer edits it, deriving identical IDs on browser and server during replay.
+export function withSnapshotIds(doc: GltfDoc): GltfDoc {
+  if (!EID_COLLECTIONS.some((c) => doc[c]?.some((el) => !el.extras?.eid)))
+    return doc;
+  const normalized = { ...doc };
+  const used = new Set(buildEidIndex(doc).keys());
+  for (const c of EID_COLLECTIONS) {
+    if (!doc[c]) continue;
+    normalized[c] = doc[c].map((el, i) => {
+      if (el.extras?.eid) return el;
+      let eid = 'gltf:' + c + ':' + i;
+      while (used.has(eid)) eid += '-';
+      used.add(eid);
+      return { ...el, extras: { ...el.extras, eid } };
+    });
+  }
+  return normalized;
+}

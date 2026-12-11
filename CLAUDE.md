@@ -5,7 +5,8 @@ viewer/editor; **no Blender concepts** (keep it reusable for any glTF). Part of 
 the `blender_plans` repo.
 
 ## Stack
-- TypeScript (strict), ESM. Runtime dep: `zod` only.
+- TypeScript (strict), ESM.
+- Runtime peers include `zod`.
 - Build: `vite build && tsc -p tsconfig.build.json` → `dist/` (two entries: `index`, `test`).
 - Test: `vitest`. Lint: eslint. Format: prettier.
 - Published `@sudobility/gltf_types` to GitHub Packages via `Sudobility/workflows` unified CI.

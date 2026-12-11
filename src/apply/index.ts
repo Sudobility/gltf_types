@@ -20,8 +20,13 @@
  * unchanged, so a client can still fast-forward to a server snapshot.
  */
 import type { GltfDoc } from '../document/index.js';
+import {
+  applyMotionEdit,
+  flushMotionEdits,
+  remapAnimationNodes,
+} from '../world/index.js';
 import type { EditOp } from '../ops/index.js';
-import { eidOf, resolveEid } from '../eid/index.js';
+import { eidOf, resolveEid, withSnapshotIds } from '../eid/index.js';
 
 /** Loose structural views of the glTF records this reducer touches. */
 interface NodeRec {
@@ -145,13 +150,12 @@ function remapNodeRefs(
   }
 }
 
-export function applyOp(doc: GltfDoc, op: EditOp): GltfDoc {
-  const next = cloneDoc(doc);
-
+function reduceOp(next: GltfDoc, op: EditOp, dirty: Set<string>): GltfDoc {
   switch (op.k) {
     case 'node.transform': {
       const node = resolveEid(next, op.eid) as NodeRec | undefined;
       if (node) {
+        delete node.matrix;
         node.translation = [...op.transform.t];
         node.rotation = [...op.transform.r];
         node.scale = [...op.transform.s];
@@ -164,6 +168,7 @@ export function applyOp(doc: GltfDoc, op: EditOp): GltfDoc {
       return next;
     }
     case 'node.create': {
+      if (nodeIndexByEid(next, op.eid) >= 0) return next;
       if (!Array.isArray(next.nodes)) next.nodes = [];
       const nodes = next.nodes as NodeRec[];
       const node: NodeRec = { extras: { eid: op.eid } };
@@ -171,6 +176,20 @@ export function applyOp(doc: GltfDoc, op: EditOp): GltfDoc {
       if (op.mesh !== undefined) {
         const meshIdx = indexInCollection(next, 'meshes', op.mesh);
         if (meshIdx >= 0) node.mesh = meshIdx;
+      }
+      if (op.camera !== undefined) {
+        const cameras = (next.cameras ??= []);
+        let camera = cameras.findIndex((c) => c.extras?.eid === op.camera);
+        if (camera < 0) {
+          camera = cameras.length;
+          cameras.push({
+            type: 'perspective',
+            name: op.name,
+            extras: { eid: op.camera },
+            perspective: { yfov: Math.PI / 3, znear: 0.01 },
+          });
+        }
+        node.camera = camera;
       }
       if (op.transform) {
         node.translation = [...op.transform.t];
@@ -248,6 +267,7 @@ export function applyOp(doc: GltfDoc, op: EditOp): GltfDoc {
       const remap = new Map<number, number>();
       survivors.forEach((old, newI) => remap.set(old, newI));
       next.nodes = survivors.map((old) => nodes[old] as NodeRec);
+      remapAnimationNodes(next, remap);
       remapNodeRefs(next, (old) =>
         remap.has(old) ? (remap.get(old) as number) : null
       );
@@ -260,6 +280,7 @@ export function applyOp(doc: GltfDoc, op: EditOp): GltfDoc {
       return next;
     }
     default:
+      applyMotionEdit(next, op, dirty);
       return next;
   }
 }
@@ -303,5 +324,15 @@ function setMaterialParam(
 }
 
 export function applyOps(doc: GltfDoc, ops: readonly EditOp[]): GltfDoc {
-  return ops.reduce(applyOp, doc);
+  const baseline = withSnapshotIds(doc);
+  if (!ops.length) return baseline;
+  const next = cloneDoc(baseline);
+  const dirty = new Set<string>();
+  for (const op of ops) reduceOp(next, op, dirty);
+  flushMotionEdits(next, dirty);
+  return next;
+}
+
+export function applyOp(doc: GltfDoc, op: EditOp): GltfDoc {
+  return applyOps(doc, [op]);
 }
